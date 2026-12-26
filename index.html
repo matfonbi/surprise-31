@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Une surprise</title>
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet"><meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{height:100%;margin:0}body{background:#ffc93c;color:#2a2320;font:600 19px/1.4 ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif;display:grid;place-items:center;overflow:hidden}form{width:min(88vw,430px);display:grid;gap:16px}svg{width:150px;height:150px;transform-origin:50% 90%}h1{font-size:clamp(34px,6vw,46px);line-height:1.05;margin:0;letter-spacing:-.01em}p{margin:0}#mot{min-height:2.8em}label{display:grid;gap:8px}input{font:inherit;font-size:21px;padding:13px 15px;border:4px solid #2a2320;border-radius:12px;background:#fff6e3;color:#2a2320;min-width:0}button{font:inherit;font-size:21px;font-weight:800;padding:13px;border:4px solid #2a2320;border-radius:12px;background:#e4572e;color:#fff;cursor:pointer}button:hover{background:#c9431d}button:disabled{background:#8a7a5a;cursor:default}:focus-visible{outline:4px solid #17408b;outline-offset:3px}.barre{height:10px;border-radius:5px;background:#2a232026;overflow:hidden}.barre i{display:block;height:100%;width:0;background:#17408b}@media(prefers-reduced-motion:no-preference){.non svg{animation:non .5s}@keyframes non{20%,60%{transform:rotate(-9deg)}40%,80%{transform:rotate(9deg)}}}@media(max-height:620px){svg{width:90px;height:90px}form{gap:10px}}</style>
+</head><body><form><svg viewBox="0 0 150 150" aria-hidden="true"><g stroke="#2a2320" stroke-width="5" stroke-linejoin="round"><path d="M45 68V46a30 30 0 0 1 60 0v22" fill="none" stroke="#2a2320" stroke-width="18"/><path d="M45 68V46a30 30 0 0 1 60 0v22" fill="none" stroke="#fff6e3" stroke-width="9"/><rect x="22" y="62" width="106" height="80" rx="18" fill="#e4572e"/></g><g class="oeil"><circle cx="56" cy="94" r="12" fill="#fff"/><circle cx="94" cy="94" r="12" fill="#fff"/><circle cx="58" cy="96" r="5" fill="#2a2320"/><circle cx="92" cy="96" r="5" fill="#2a2320"/><path d="M42 78l22 7M108 78l-22 7" stroke="#2a2320" stroke-width="5" stroke-linecap="round"/></g><path d="M60 124q15-9 30 0" fill="none" stroke="#2a2320" stroke-width="5" stroke-linecap="round"/></svg>
+<h1>On n’entre pas comme ça.</h1><p>Derrière cette page, il y a un cadeau. Devant, il y a moi.</p><label>Le mot de passe<input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus></label><button>Laisse-moi entrer</button><div class="barre"><i></i></div><p id="mot" role="status"></p></form>
+<script>
+(async () => {
+  const FICHIER = 'coffre-cdf57b8904.bin', TOURS = 1000000, MEMO = 'surprise-code';
+  const f = document.forms[0], champ = f.querySelector('input'), bouton = f.querySelector('button'), mot = f.querySelector('#mot'), jauge = f.querySelector('i');
+  const net = (c) => c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const memo = { lit() { try { return localStorage.getItem(MEMO); } catch { return null; } }, met(c) { try { localStorage.setItem(MEMO, c); } catch { /* navigation privée */ } }, vide() { try { localStorage.removeItem(MEMO); } catch { /* idem */ } } };
+  const RATES = ['Non. Mais belle assurance.', 'Toujours pas. Tu tapes avec les coudes ?', 'Raté. Ma grand-mère a proposé mieux, et elle ne joue pas.', 'Non plus. Respire. Bois de l’eau. Recommence.', 'C’est faux, mais c’est joliment faux.', 'À ce stade, tu essaies des mots au hasard, avoue.', 'Je commence à avoir de la peine. Un peu. Non, en fait, non.', 'Demande à la personne qui t’a envoyé ici. Elle rigole déjà.'];
+  let rate = 0;
+  let charge; // le coffre se télécharge dès l'arrivée, pendant qu'on tape le code
+  const coffre = () => charge ??= (async () => { const r = await fetch(FICHIER); if (!r.ok) throw new Error('reseau'); const total = +r.headers.get('content-length') || 0, l = r.body.getReader(), bouts = []; let n = 0; for (;;) { const { done, value } = await l.read(); if (done) break; bouts.push(value); n += value.length; if (total) jauge.style.width = Math.min(100, n / total * 100) + '%'; } jauge.style.width = '100%'; return new Uint8Array(await new Blob(bouts).arrayBuffer()); })().catch((e) => { charge = null; throw new Error('reseau'); });
+  async function ouvre(code) {
+    bouton.disabled = true; mot.textContent = 'Je vérifie. Bouge pas.';
+    try {
+      const b = await coffre(), enc = new TextEncoder(); mot.textContent = 'Hmm. Voyons voir…';
+      const base = await crypto.subtle.importKey('raw', enc.encode(net(code)), 'PBKDF2', false, ['deriveKey']);
+      const cle = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b.subarray(0, 16), iterations: TOURS }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      let clair; try { clair = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(16, 28) }, cle, b.subarray(28)); } catch { throw new Error('code'); }
+      const page = await new Response(new Blob([clair]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+      memo.met(code); document.open(); document.write(page); document.close();
+    } catch (e) { bouton.disabled = false; if (e.message === 'code') { memo.vide(); mot.textContent = RATES[rate++ % RATES.length]; f.classList.remove('non'); void f.offsetWidth; f.classList.add('non'); champ.focus(); champ.select(); } else mot.textContent = e.message === 'reseau' ? 'Le cadeau n’arrive pas jusqu’ici. Vérifie ta connexion et réessaie.' : 'Ton navigateur est trop ancien. Essaie avec Chrome ou Edge à jour.'; }
+  }
+  f.onsubmit = (e) => { e.preventDefault(); if (net(champ.value)) ouvre(champ.value); else mot.textContent = 'Il faut écrire quelque chose. C’est le principe.'; };
+  coffre().catch(() => {});
+  const deja = memo.lit(); if (deja) { champ.value = deja; ouvre(deja); }
+})();
+</script></body></html>
