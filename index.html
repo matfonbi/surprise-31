@@ -7,7 +7,7 @@
 <h1>On n’entre pas comme ça.</h1><p>Derrière cette page, il y a un cadeau. Devant, il y a moi.</p><label>Le mot de passe<input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus></label><button>Laisse-moi entrer</button><div class="barre"><i></i></div><p id="mot" role="status"></p></form>
 <script>
 (async () => {
-  const FICHIER = 'coffre-cdf57b8904.bin', TOURS = 1000000, MEMO = 'surprise-code';
+  const FICHIER = 'coffre-988857dd40.bin', TOURS = 1000000, MEMO = 'surprise-code';
   const f = document.forms[0], champ = f.querySelector('input'), bouton = f.querySelector('button'), mot = f.querySelector('#mot'), jauge = f.querySelector('i');
   const net = (c) => c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const memo = { lit() { try { return localStorage.getItem(MEMO); } catch { return null; } }, met(c) { try { localStorage.setItem(MEMO, c); } catch { /* navigation privée */ } }, vide() { try { localStorage.removeItem(MEMO); } catch { /* idem */ } } };
@@ -15,19 +15,20 @@
   let rate = 0;
   let charge; // le coffre se télécharge dès l'arrivée, pendant qu'on tape le code
   const coffre = () => charge ??= (async () => { const r = await fetch(FICHIER); if (!r.ok) throw new Error('reseau'); const total = +r.headers.get('content-length') || 0, l = r.body.getReader(), bouts = []; let n = 0; for (;;) { const { done, value } = await l.read(); if (done) break; bouts.push(value); n += value.length; if (total) jauge.style.width = Math.min(100, n / total * 100) + '%'; } jauge.style.width = '100%'; return new Uint8Array(await new Blob(bouts).arrayBuffer()); })().catch((e) => { charge = null; throw new Error('reseau'); });
-  async function ouvre(code) {
+  async function ouvre(code, brute) {
     bouton.disabled = true; mot.textContent = 'Je vérifie. Bouge pas.';
     try {
       const b = await coffre(), enc = new TextEncoder(); mot.textContent = 'Hmm. Voyons voir…';
-      const base = await crypto.subtle.importKey('raw', enc.encode(net(code)), 'PBKDF2', false, ['deriveKey']);
-      const cle = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b.subarray(0, 16), iterations: TOURS }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      const base = !brute && await crypto.subtle.importKey('raw', enc.encode(net(code)), 'PBKDF2', false, ['deriveKey']);
+      const cle = brute ? await crypto.subtle.importKey('raw', brute, 'AES-GCM', false, ['decrypt']) : await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b.subarray(0, 16), iterations: TOURS }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
       let clair; try { clair = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(16, 28) }, cle, b.subarray(28)); } catch { throw new Error('code'); }
       const page = await new Response(new Blob([clair]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-      memo.met(code); document.open(); document.write(page); document.close();
+      if (!brute) memo.met(code); document.open(); document.write(page); document.close();
     } catch (e) { bouton.disabled = false; if (e.message === 'code') { memo.vide(); mot.textContent = RATES[rate++ % RATES.length]; f.classList.remove('non'); void f.offsetWidth; f.classList.add('non'); champ.focus(); champ.select(); } else mot.textContent = e.message === 'reseau' ? 'Le cadeau n’arrive pas jusqu’ici. Vérifie ta connexion et réessaie.' : 'Ton navigateur est trop ancien. Essaie avec Chrome ou Edge à jour.'; }
   }
   f.onsubmit = (e) => { e.preventDefault(); if (net(champ.value)) ouvre(champ.value); else mot.textContent = 'Il faut écrire quelque chose. C’est le principe.'; };
   coffre().catch(() => {});
-  const deja = memo.lit(); if (deja) { champ.value = deja; ouvre(deja); }
+  const lien = location.hash.match(/^#k=([\w-]{43})$/), deja = memo.lit(); // lien direct : la clé est dans l'adresse
+  if (lien) ouvre('', Uint8Array.from(atob(lien[1].replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))); else if (deja) { champ.value = deja; ouvre(deja); }
 })();
 </script></body></html>
