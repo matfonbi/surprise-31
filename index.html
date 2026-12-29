@@ -7,7 +7,7 @@
 <h1>On n’entre pas comme ça.</h1><p>Derrière cette page, il y a un cadeau. Devant, il y a moi.</p><label>Le mot de passe<input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus></label><button>Laisse-moi entrer</button><div class="barre"><i></i></div><p id="mot" role="status"></p></form>
 <script>
 (async () => {
-  const FICHIER = 'coffre-540507fced.bin', TOURS = 1000000, MEMO = 'surprise-code';
+  const FICHIER = 'coffre-5f0d437696.bin', TOURS = 1000000, MEMO = 'surprise-code';
   const f = document.forms[0], champ = f.querySelector('input'), bouton = f.querySelector('button'), mot = f.querySelector('#mot'), jauge = f.querySelector('i');
   const net = (c) => c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const memo = { lit() { try { return localStorage.getItem(MEMO); } catch { return null; } }, met(c) { try { localStorage.setItem(MEMO, c); } catch { /* navigation privée */ } }, vide() { try { localStorage.removeItem(MEMO); } catch { /* idem */ } } };
